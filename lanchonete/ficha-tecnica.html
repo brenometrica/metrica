@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vendas · Ficha técnica e insumos</title>
+<style>
+  *{box-sizing:border-box}
+  :root{--verde:#1f6b4f;--fundo:#eef1ef;--card:#fff;--txt:#1d2420;--txt2:#5b6660;--grade:#e3e8e4;--verm:#b3261e;--amar:#9a6700}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fundo);color:var(--txt)}
+  header{background:var(--verde);color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:1.1rem;margin:0;flex:1} header small{opacity:.9} header a{color:#fff}
+  button,select,input{font:inherit}
+  button{border:0;border-radius:8px;padding:7px 11px;cursor:pointer;background:#e4e8e5;color:var(--txt)}
+  button:disabled{opacity:.5;cursor:wait}
+  button.on,.ok{background:var(--verde);color:#fff} .nao{background:var(--verm);color:#fff} .link{background:none;color:var(--verde);padding:2px 4px;text-decoration:underline}
+  nav{display:flex;gap:6px;padding:12px 16px 0;flex-wrap:wrap}
+  nav button{border-radius:8px 8px 0 0}
+  #compras{margin:12px 16px 0;padding:8px 12px;border-radius:8px;background:#fff;border:1px solid #d5dcd7;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:.9rem}
+  #compras.off{background:#fff4e0;border-color:#f0c36d}
+  #msg{margin:10px 16px 0;padding:10px 12px;border-radius:8px;background:#e6f2ec;border:1px solid #b6d8c6;white-space:pre-wrap;font-size:.92rem}
+  #msg.erro{background:#fde7e5;border-color:#f1b3ad}
+  section{padding:12px 16px 24px}
+  .barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .barra input[type=search]{padding:7px 9px;border:1px solid #ccd;border-radius:6px;min-width:220px}
+  .box{background:var(--card);border-radius:10px;border:1px solid #d5dcd7;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:.9rem}
+  th,td{padding:7px 8px;border-bottom:1px solid var(--grade);text-align:left;vertical-align:top}
+  th{font-size:.8rem;color:var(--txt2);font-weight:600;position:sticky;top:0;background:#fff}
+  td.n,th.n{text-align:right;white-space:nowrap}
+  tr.falta td{background:#fde7e5}
+  .sub{font-size:.8rem;color:var(--txt2)}
+  .tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:.78rem;background:#e4e8e5}
+  .tag.v{background:#d7efe3;color:#145238} .tag.r{background:#fde0dd;color:var(--verm)} .tag.a{background:#fff0c2;color:var(--amar)}
+  .cmv.v{color:#145238;font-weight:600} .cmv.a{color:var(--amar);font-weight:600} .cmv.r{color:var(--verm);font-weight:700}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+  .kpis div{background:#fff;border:1px solid #d5dcd7;border-radius:10px;padding:10px 12px}
+  .kpis b{display:block;font-size:1.5rem;margin-top:2px}
+  @media (max-width:800px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  dialog{border:0;border-radius:12px;padding:0;width:min(860px,96vw);max-height:92vh}
+  dialog .cab{background:var(--verde);color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  dialog .corpo{padding:12px 14px;overflow:auto;max-height:72vh}
+  dialog .pe{padding:10px 14px;border-top:1px solid var(--grade);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .lin input.ins{width:100%;min-width:220px;padding:6px;border:1px solid #ccd;border-radius:6px}
+  .lin input.qtd{width:110px;padding:6px;border:1px solid #ccd;border-radius:6px;text-align:right}
+  .vazio{color:var(--txt2);font-style:italic;padding:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧾 Ficha técnica, CMV e insumos</h1><small id="info"></small>
+  <a href="painel-kanban.html">← Pedidos</a>
+</header>
+<div id="compras"></div>
+<div id="msg" hidden></div>
+<nav>
+  <button data-aba="insumos">🚫 Insumos em falta</button>
+  <button data-aba="ficha">🧾 Ficha técnica e custo</button>
+  <button data-aba="cmv">📈 CMV do período</button>
+</nav>
+
+<section id="aba-insumos" hidden>
+  <div class="barra">
+    <input type="search" id="buscaIns" placeholder="Buscar insumo…">
+    <label><input type="checkbox" id="soFalta"> só os em falta</label>
+    <label><input type="checkbox" id="soUsados" checked> só os usados em alguma ficha</label>
+    <span class="sub">Insumo em falta tira do WhatsApp e do app do garçom os produtos em que ele é <b>essencial</b>. Nos outros, o produto continua e a IA avisa “sem o item”.</span>
+  </div>
+  <div class="box"><table><thead><tr><th>Insumo</th><th>Usado em</th><th>Compras</th><th>Situação</th><th></th></tr></thead><tbody id="tIns"></tbody></table></div>
+</section>
+
+<section id="aba-ficha" hidden>
+  <div class="barra">
+    <input type="search" id="buscaProd" placeholder="Buscar produto…">
+    <select id="filtroFicha"><option value="">Todos</option><option value="sem">Sem ficha</option><option value="inc">Ficha com dado faltando</option><option value="ok">Ficha completa</option></select>
+    <select id="ordFicha"><option value="cat">Ordem do cardápio</option><option value="cmv">Maior CMV %</option><option value="margem">Menor margem</option></select>
+    <span class="sub">CMV % = custo ÷ preço. Custo = quantidade × último preço pago no Compras.</span>
+  </div>
+  <div class="box"><table><thead><tr><th>Produto</th><th class="n">Preço</th><th class="n">Custo</th><th class="n">CMV %</th><th class="n">Margem</th><th>Ficha</th><th></th></tr></thead><tbody id="tProd"></tbody></table></div>
+</section>
+
+<section id="aba-cmv" hidden>
+  <div class="barra" id="filtroPer">
+    <button data-p="mes">Este mês</button><button data-p="mesant">Mês passado</button><button data-p="7">7 dias</button><button data-p="30">30 dias</button><button data-p="hoje">Hoje</button>
+    <span>De <input type="date" id="de"> até <input type="date" id="ate"></span> <button id="aplicar">Aplicar</button>
+  </div>
+  <div class="kpis">
+    <div><span class="sub">Vendas</span><b id="kFat">–</b><span class="sub" id="kFat2"></span></div>
+    <div><span class="sub">CMV (custo do que foi vendido)</span><b id="kCmv">–</b></div>
+    <div><span class="sub">CMV %</span><b id="kPct">–</b><span class="sub">sobre as vendas com custo</span></div>
+    <div><span class="sub">Vendas sem custo (fora da conta)</span><b id="kSem">–</b><span class="sub" id="kSem2"></span></div>
+  </div>
+  <div class="box"><table><thead><tr><th>Produto</th><th class="n">Qtd</th><th class="n">Vendas</th><th class="n">CMV</th><th class="n">CMV %</th></tr></thead><tbody id="tVend"></tbody></table></div>
+  <p class="sub">Usa o custo de hoje de cada produto (ficha técnica × último preço pago). Só pedidos aceitos e não cancelados.</p>
+</section>
+
+<dialog id="dlgFicha">
+  <div class="cab"><b id="fTit"></b><button onclick="dlgFicha.close()">Fechar</button></div>
+  <div class="corpo">
+    <p class="sub" id="fSub"></p>
+    <table class="lin"><thead><tr><th>Insumo (produto do Compras)</th><th class="n">Qtd por porção</th><th>Essencial</th><th class="n">Custo</th><th></th></tr></thead><tbody id="fLin"></tbody></table>
+    <p><button onclick="addLinha()">+ Insumo</button>
+      <span class="sub">Quantidade na unidade do Compras. Pode digitar “120 g” num item em kg ou “200 ml” num item em litro: a tela converte.</span></p>
+    <datalist id="opcoes"></datalist>
+  </div>
+  <div class="pe"><b id="fTot"></b><span style="flex:1"></span><button class="ok" id="fSalvar" onclick="salvarFicha()">Salvar ficha</button></div>
+</dialog>
+
+<dialog id="dlgLigar">
+  <div class="cab"><b id="lTit"></b><button onclick="dlgLigar.close()">Fechar</button></div>
+  <div class="corpo"><p class="sub">Escolha o produto do Compras que é este insumo. Depois disso, a falta vai para a lista de compras e o custo usa o último preço pago.</p>
+    <input class="ins" id="lIns" list="opcoesCompras" style="width:100%;padding:8px;border:1px solid #ccd;border-radius:6px" placeholder="Digite para buscar no Compras…">
+    <datalist id="opcoesCompras"></datalist></div>
+  <div class="pe"><span style="flex:1"></span><button class="ok" onclick="salvarLigar()">Ligar</button></div>
+</dialog>
+
+<script>
+const LS = k => localStorage.getItem(k) || '';
+const brl = n => n == null ? '–' : 'R$ ' + Number(n).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const pct = n => n == null ? '–' : String(n).replace('.', ',') + '%';
+const numBR = n => String(Math.round(Number(n || 0) * 1000) / 1000).replace('.', ',');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const $ = id => document.getElementById(id);
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const corCmv = p => p == null ? '' : p <= 30 ? 'v' : p <= 40 ? 'a' : 'r';
+
+let D = null, COMPRAS = null, editando = null, ligando = null;
+
+async function api(params) {
+  const q = new URLSearchParams(Object.assign({ token: LS('painel_tk') }, params));
+  const r = await fetch(LS('painel_url') + '?' + q.toString());
+  return r.json();
+}
+function aviso(t, erro) { const m = $('msg'); m.hidden = !t; m.textContent = t || ''; m.className = erro ? 'erro' : ''; }
+
+/* ---------- abas ---------- */
+function aba(nome) {
+  localStorage.setItem('ficha_aba', nome);
+  document.querySelectorAll('nav [data-aba]').forEach(b => b.classList.toggle('on', b.dataset.aba === nome));
+  ['insumos', 'ficha', 'cmv'].forEach(a => $('aba-' + a).hidden = a !== nome);
+}
+document.querySelectorAll('nav [data-aba]').forEach(b => b.onclick = () => aba(b.dataset.aba));
+
+/* ---------- período (aba CMV) ---------- */
+function periodo(p) {
+  const h = new Date(), d = new Date(h);
+  if (p === 'hoje') return [iso(h), iso(h)];
+  if (p === '7' || p === '30') { d.setDate(d.getDate() - Number(p) + 1); return [iso(d), iso(h)]; }
+  if (p === 'mesant') { const a = new Date(h.getFullYear(), h.getMonth() - 1, 1), b = new Date(h.getFullYear(), h.getMonth(), 0); return [iso(a), iso(b)]; }
+  return [iso(new Date(h.getFullYear(), h.getMonth(), 1)), iso(h)];
+}
+function marcarPer(p) { localStorage.setItem('ficha_periodo', p); document.querySelectorAll('#filtroPer [data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === p)); }
+document.querySelectorAll('#filtroPer [data-p]').forEach(b => b.onclick = () => { marcarPer(b.dataset.p); const [a, z] = periodo(b.dataset.p); $('de').value = a; $('ate').value = z; carregar(); });
+$('aplicar').onclick = () => { marcarPer(''); carregar(); };
+
+/* ---------- carregar ---------- */
+async function carregar() {
+  if (!LS('painel_url') || !LS('painel_tk')) { aviso('Configure o link /exec e o api_token no painel de pedidos (botão Configurar).', true); return; }
+  $('info').textContent = 'carregando…';
+  try {
+    const r = await api({ action: 'fichaDados', de: $('de').value, ate: $('ate').value });
+    if (!r.ok) { aviso(r.erro || 'Erro', true); $('info').textContent = ''; return; }
+    D = r; $('info').textContent = 'atualizado ' + r.agora.slice(11, 16);
+    desenhar();
+  } catch (e) { aviso('Sem conexão com o Vendas: ' + e.message, true); $('info').textContent = ''; }
+}
+function desenhar() { desenharCompras(); desenharInsumos(); desenharProdutos(); desenharCmv(); }
+
+function desenharCompras() {
+  const c = D.compras, el = $('compras');
+  const semCod = D.insumos.filter(i => !i.cod && i.produtos.length).length;
+  el.className = c.ligado ? '' : 'off';
+  el.innerHTML = c.ligado
+    ? `🛒 Compras conectado · preços atualizados em ${c.custos_atualizados_em ? c.custos_atualizados_em.split('-').reverse().join('/') : '—'}
+       <button onclick="atualizarPrecos(this)">Atualizar preços agora</button>
+       ${semCod ? `<span class="tag a">${semCod} insumo(s) da ficha sem ligação com o Compras</span> <button onclick="vincular(this)">Ligar por nome igual</button>` : ''}`
+    : '🔌 <b>Compras não conectado.</b> A ficha técnica e os insumos em falta funcionam; o custo e o CMV aparecem quando o Compras estiver ligado (o suporte preenche compras_url e compras_token na Config).';
+}
+
+/* ---------- insumos em falta ---------- */
+function desenharInsumos() {
+  const q = $('buscaIns').value.trim().toLowerCase(), so = $('soFalta').checked, usados = $('soUsados').checked;
+  const lista = D.insumos.filter(i => (!so || !i.disponivel) && (!usados || i.produtos.length || !i.disponivel) && (!q || i.nome.toLowerCase().includes(q) || (i.categoria || '').toLowerCase().includes(q)))
+    .sort((a, b) => (a.disponivel - b.disponivel) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  $('tIns').innerHTML = lista.length ? lista.map(i => {
+    const ess = i.produtos.filter(p => p.essencial), opc = i.produtos.filter(p => !p.essencial);
+    const usos = i.produtos.length
+      ? `${i.produtos.length} produto(s)<div class="sub">${ess.length ? 'essencial em: ' + esc(ess.slice(0, 8).map(p => p.nome).join(', ')) + (ess.length > 8 ? '…' : '') : ''}${opc.length ? (ess.length ? '<br>' : '') + 'opcional em: ' + esc(opc.slice(0, 5).map(p => p.nome).join(', ')) + (opc.length > 5 ? '…' : '') : ''}</div>`
+      : '<span class="sub">nenhuma ficha</span>';
+    const comp = i.cod ? `COD ${esc(i.cod)}<div class="sub">${i.preco != null ? brl(i.preco) + ' / ' + esc(i.unid || 'unid') : 'sem preço'}</div>`
+      : `<span class="tag a">sem ligação</span> <button class="link" onclick="abrirLigar('${esc(i.id)}')">ligar ao Compras</button>`;
+    return `<tr class="${i.disponivel ? '' : 'falta'}"><td><b>${esc(i.nome)}</b><div class="sub">${esc(i.categoria)}</div></td><td>${usos}</td><td>${comp}</td>
+      <td>${i.disponivel ? '<span class="tag v">disponível</span>' : '<span class="tag r">em falta</span>'}</td>
+      <td>${i.disponivel ? `<button class="nao" onclick="mudarInsumo('${esc(i.id)}',false,this)">Acabou</button>` : `<button class="ok" onclick="mudarInsumo('${esc(i.id)}',true,this)">Voltou</button>`}</td></tr>`;
+  }).join('') : '<tr><td colspan="5" class="vazio">Nenhum insumo.</td></tr>';
+}
+['buscaIns', 'soFalta', 'soUsados'].forEach(id => $(id).oninput = desenharInsumos);
+
+async function mudarInsumo(id, disp, btn) {
+  btn.disabled = true;
+  try {
+    const r = await api({ action: 'disponibilidade', id, disponivel: disp ? 'SIM' : 'NAO' });
+    if (!r.ok) { aviso(r.erro || 'Erro', true); btn.disabled = false; return; }
+    aviso(textoResultado(r));
+    await carregar();
+  } catch (e) { aviso('Sem conexão: ' + e.message, true); btn.disabled = false; }
+}
+function textoResultado(r) {
+  const l = a => a.slice(0, 20).join(', ') + (a.length > 20 ? ' e mais ' + (a.length - 20) : '');
+  let t;
+  if (!r.disponivel) {
+    t = '🚫 ' + r.nome + ' em falta.';
+    if (r.sairam && r.sairam.length) t += '\nSaíram do WhatsApp e do app do garçom (' + r.sairam.length + '): ' + l(r.sairam);
+    else if (r.ja_fora) t += '\nOs produtos que dependem dele já estavam fora do cardápio.';
+    else if (!r.usado_em) t += '\nNenhum produto usa este insumo.';
+    if (r.sem_item && r.sem_item.length) t += '\nContinuam à venda, sem ' + r.nome + ' (' + r.sem_item.length + '): ' + l(r.sem_item);
+  } else {
+    t = '✅ ' + r.nome + ' voltou.';
+    if (r.voltaram && r.voltaram.length) t += '\nVoltaram ao cardápio (' + r.voltaram.length + '): ' + l(r.voltaram);
+    if (r.ainda_fora && r.ainda_fora.length) t += '\nContinuam fora (' + r.ainda_fora.length + '): ' + l(r.ainda_fora);
+  }
+  const k = r.compras;
+  if (k) t += k.semCod ? '\n⚠️ Sem ligação com o Compras: não foi para a lista de compras.' : !k.ok ? '\n⚠️ Não avisei o Compras: ' + (k.msg || 'erro')
+    : !k.disponivel ? '\n🛒 Foi para a lista de compras.' : k.fechou ? '\n🛒 Saiu da lista de compras.' : '';
+  return t;
+}
+
+/* ---------- ficha técnica e custo ---------- */
+function desenharProdutos() {
+  const q = $('buscaProd').value.trim().toLowerCase(), f = $('filtroFicha').value, o = $('ordFicha').value;
+  let lista = D.produtos.filter(p => (!q || p.nome.toLowerCase().includes(q) || p.categoria.toLowerCase().includes(q)) &&
+    (!f || (f === 'sem' && !p.itens.length) || (f === 'inc' && p.itens.length && !p.completo) || (f === 'ok' && p.completo)));
+  if (o === 'cmv') lista = lista.slice().sort((a, b) => (b.cmv_pct ?? -1) - (a.cmv_pct ?? -1));
+  if (o === 'margem') lista = lista.slice().sort((a, b) => (a.margem ?? 1e9) - (b.margem ?? 1e9));
+  let cat = null;
+  $('tProd').innerHTML = lista.length ? lista.map(p => {
+    const sit = !p.itens.length ? '<span class="tag">sem ficha</span>' : p.completo ? `<span class="tag v">${p.itens.length} insumo(s)</span>`
+      : `<span class="tag a">falta dado</span><div class="sub">${esc(p.itens.filter(l => l.problema).map(l => l.nome + ': ' + l.problema).join('; '))}</div>`;
+    const fora = !p.disponivel ? `<div class="sub" style="color:var(--verm)">fora do cardápio${p.faltando.length ? ': falta ' + esc(p.faltando.join(', ')) : ''}</div>` : '';
+    const cab = o === 'cat' && p.categoria !== cat ? `<tr><th colspan="7" style="background:#f4f6f5">${esc(cat = p.categoria)}</th></tr>` : '';
+    return cab + `<tr><td><b>${esc(p.nome)}</b>${fora}</td><td class="n">${brl(p.preco)}</td>
+      <td class="n">${p.custo == null ? '–' : (p.completo ? '' : '<span class="sub">parcial </span>') + brl(p.custo)}</td>
+      <td class="n"><span class="cmv ${corCmv(p.cmv_pct)}">${pct(p.cmv_pct)}</span></td><td class="n">${brl(p.margem)}</td>
+      <td>${sit}</td><td><button onclick="abrirFicha('${esc(p.id)}')">Editar</button></td></tr>`;
+  }).join('') : '<tr><td colspan="7" class="vazio">Nenhum produto.</td></tr>';
+}
+['buscaProd', 'filtroFicha', 'ordFicha'].forEach(id => $(id).oninput = desenharProdutos);
+
+/* opções do campo de insumo: produtos do Compras + insumos do Vendas ainda sem ligação */
+const rotCompras = x => `${x.nome} · ${x.unid || 'unid'} (COD ${x.cod})`;
+const rotLocal = i => `${i.nome} (só no Vendas, ${i.id})`;
+let OPC = new Map();
+function montarOpcoes() {
+  OPC = new Map();
+  (COMPRAS && COMPRAS.itens || []).forEach(x => OPC.set(rotCompras(x), { cod: x.cod, nome: x.nome, unid: x.unid, preco: x.preco, categoria: x.categoria, id_insumo: x.id_insumo }));
+  D.insumos.filter(i => !i.cod).forEach(i => OPC.set(rotLocal(i), { id_insumo: i.id, nome: i.nome, unid: '', preco: null }));
+  $('opcoes').innerHTML = [...OPC.keys()].map(k => `<option value="${esc(k)}">`).join('');
+  $('opcoesCompras').innerHTML = (COMPRAS && COMPRAS.itens || []).map(x => `<option value="${esc(rotCompras(x))}">`).join('');
+}
+async function carregarCompras() {
+  if (COMPRAS) return COMPRAS;
+  try { const r = await api({ action: 'fichaCompras' }); COMPRAS = r.ok ? r : { itens: [], ligado: false, msg: r.erro }; }
+  catch (e) { COMPRAS = { itens: [], ligado: false, msg: e.message }; }
+  return COMPRAS;
+}
+function rotuloDaLinha(l) {
+  if (l.cod) { const x = (COMPRAS && COMPRAS.itens || []).find(c => c.cod === l.cod); if (x) return rotCompras(x); return `${l.nome} · ${l.unid || 'unid'} (COD ${l.cod})`; }
+  return rotLocal({ nome: l.nome, id: l.id_insumo });
+}
+function infoDoRotulo(txt) {
+  if (OPC.has(txt)) return OPC.get(txt);
+  const m = txt.match(/\(COD ([^)]+)\)\s*$/);
+  if (m) { const ins = D.insumos.find(i => i.cod === m[1]); if (ins) return { id_insumo: ins.id, cod: ins.cod, nome: ins.nome, unid: ins.unid, preco: ins.preco }; }
+  return null;
+}
+
+/** "120 g" num item em kg → 0,12; "200 ml" num item em L → 0,2; "0,5" → 0,5 */
+function lerQtd(txt, unid) {
+  const m = String(txt || '').trim().toLowerCase().replace(',', '.').match(/^([\d.]+)\s*([a-z]*)$/);
+  if (!m) return NaN;
+  let n = parseFloat(m[1]); const u = m[2], U = String(unid || '').toLowerCase();
+  if (!u) return n;
+  if (u === 'g' && /^(kg|quilo)/.test(U)) return n / 1000;
+  if (u === 'kg' && U === 'g') return n * 1000;
+  if (u === 'ml' && /^(l|lt|litro)/.test(U)) return n / 1000;
+  if ((u === 'l' || u === 'lt') && U === 'ml') return n * 1000;
+  return n;
+}
+
+async function abrirFicha(id) {
+  const p = D.produtos.find(x => x.id === id);
+  editando = p;
+  $('fTit').textContent = p.nome;
+  $('fSub').textContent = 'Preço de venda ' + brl(p.preco) + ' · ' + p.categoria + (p.disponivel ? '' : ' · fora do cardápio agora');
+  await carregarCompras();
+  montarOpcoes();
+  $('fSub').textContent += COMPRAS.ligado ? '' : ' · ⚠️ Compras não conectado: só dá para usar os insumos que já estão no Vendas.';
+  $('fLin').innerHTML = '';
+  p.itens.forEach(l => addLinha({ rot: rotuloDaLinha(l), qtd: numBR(l.qtd), essencial: l.essencial }));
+  if (!p.itens.length) addLinha();
+  recalc();
+  $('dlgFicha').showModal();
+}
+function addLinha(v) {
+  v = v || { rot: '', qtd: '', essencial: true };
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><input class="ins" list="opcoes" placeholder="Digite para buscar…"><div class="sub dica"></div></td>
+    <td class="n"><input class="qtd" placeholder="ex.: 120 g"><div class="sub un"></div></td>
+    <td><label><input type="checkbox" class="ess"> sim</label></td><td class="n val">–</td>
+    <td><button class="link" title="Tirar da ficha">✕</button></td>`;
+  tr.querySelector('.ins').value = v.rot; tr.querySelector('.qtd').value = v.qtd; tr.querySelector('.ess').checked = v.essencial !== false;
+  tr.querySelector('.ins').oninput = recalc; tr.querySelector('.qtd').oninput = recalc;
+  tr.querySelector('button').onclick = () => { tr.remove(); recalc(); };
+  $('fLin').appendChild(tr);
+  recalc();
+}
+function linhasDoEditor() {
+  return [...$('fLin').querySelectorAll('tr')].map(tr => {
+    const txt = tr.querySelector('.ins').value.trim(), info = infoDoRotulo(txt);
+    return { tr, txt, info, qtd: info ? lerQtd(tr.querySelector('.qtd').value, info.unid) : NaN, qtdTxt: tr.querySelector('.qtd').value.trim(), essencial: tr.querySelector('.ess').checked };
+  });
+}
+function recalc() {
+  if (!editando) return;
+  let tot = 0, completo = true, n = 0;
+  linhasDoEditor().forEach(l => {
+    const un = l.tr.querySelector('.un'), val = l.tr.querySelector('.val'), dica = l.tr.querySelector('.dica');
+    if (!l.txt) { un.textContent = ''; val.textContent = '–'; dica.textContent = ''; return; }
+    n++;
+    if (!l.info) { dica.textContent = 'escolha um item da lista'; val.textContent = '–'; completo = false; return; }
+    dica.textContent = l.info.cod ? (l.info.preco != null ? 'último preço ' + brl(l.info.preco) + ' / ' + (l.info.unid || 'unid') : 'sem preço no Compras') : 'sem ligação com o Compras: sem custo';
+    un.textContent = l.info.unid ? (isNaN(l.qtd) ? l.info.unid : '= ' + numBR(l.qtd) + ' ' + l.info.unid) : '';
+    if (isNaN(l.qtd) || !(l.qtd > 0) || l.info.preco == null) { val.textContent = '–'; completo = false; return; }
+    const v = l.qtd * l.info.preco; tot += v; val.textContent = brl(v);
+  });
+  const p = editando.preco;
+  $('fTot').innerHTML = n ? `Custo ${completo ? '' : 'parcial '}${brl(tot)}` + (completo && p ? ` · CMV <span class="cmv ${corCmv(Math.round(tot / p * 1000) / 10)}">${pct(Math.round(tot / p * 1000) / 10)}</span> · margem ${brl(p - tot)}` : '') : 'Sem insumos';
+}
+async function salvarFicha() {
+  const ls = linhasDoEditor().filter(l => l.txt || l.qtdTxt);
+  for (const l of ls) {
+    if (!l.info) { alert('Escolha "' + (l.txt || '(vazio)') + '" na lista de insumos.'); return; }
+    if (!(l.qtd > 0)) { alert('Informe a quantidade de ' + l.info.nome + '.'); return; }
+  }
+  const linhas = ls.map(l => ({ id_insumo: l.info.id_insumo || '', cod: l.info.cod || '', nome: l.info.nome, unid: l.info.unid || '', preco: l.info.preco, categoria: l.info.categoria || '', qtd: l.qtd, essencial: l.essencial }));
+  $('fSalvar').disabled = true;
+  try {
+    const r = await api({ action: 'fichaSalvar', id_produto: editando.id, linhas: JSON.stringify(linhas) });
+    if (!r.ok) { alert(r.erro || 'Erro ao salvar'); return; }
+    $('dlgFicha').close();
+    aviso('✅ Ficha de ' + r.produto.nome + ' salva. Custo ' + brl(r.produto.custo) + (r.produto.cmv_pct != null ? ' · CMV ' + pct(r.produto.cmv_pct) : ' (faltam dados)'));
+    COMPRAS = null;
+    await carregar();
+  } catch (e) { alert('Sem conexão: ' + e.message); }
+  finally { $('fSalvar').disabled = false; }
+}
+
+/* ---------- ligar insumo antigo ao Compras ---------- */
+async function abrirLigar(id) {
+  ligando = D.insumos.find(i => i.id === id);
+  await carregarCompras();
+  if (!COMPRAS.ligado) { aviso('Compras não conectado: ' + (COMPRAS.msg || ''), true); return; }
+  montarOpcoes();
+  $('lTit').textContent = 'Ligar ' + ligando.nome + ' ao Compras';
+  $('lIns').value = '';
+  $('dlgLigar').showModal();
+}
+async function salvarLigar() {
+  const x = (COMPRAS.itens || []).find(c => rotCompras(c) === $('lIns').value.trim());
+  if (!x) { alert('Escolha um produto da lista do Compras.'); return; }
+  const r = await api({ action: 'fichaLigar', id_insumo: ligando.id, cod: x.cod, unid: x.unid || '', preco: x.preco == null ? '' : x.preco });
+  if (!r.ok) { alert(r.erro); return; }
+  $('dlgLigar').close(); aviso('🔗 ' + r.nome + ' ligado ao COD ' + r.cod + ' do Compras.'); COMPRAS = null; carregar();
+}
+async function atualizarPrecos(btn) {
+  btn.disabled = true;
+  const r = await api({ action: 'fichaAtualizar' });
+  aviso(r.ok ? '✅ Preços atualizados: ' + r.insumosComPreco + ' insumo(s) com preço, ' + r.produtosComCusto + ' produto(s) com custo completo.' : '⚠️ ' + (r.msg || r.erro), !r.ok);
+  COMPRAS = null; carregar();
+}
+async function vincular(btn) {
+  btn.disabled = true;
+  const r = await api({ action: 'fichaVincular' });
+  aviso(r.ok ? '🔗 Ligados por nome: ' + r.ligados.length + (r.ligados.length ? '\n' + r.ligados.slice(0, 20).join('\n') : '') +
+    (r.pendentes.length ? '\nSem produto de mesmo nome no Compras (' + r.pendentes.length + '): use “ligar ao Compras” na lista.' : '') : '⚠️ ' + (r.msg || r.erro), !r.ok);
+  COMPRAS = null; carregar();
+}
+
+/* ---------- CMV do período ---------- */
+function desenharCmv() {
+  const p = D.periodo;
+  $('de').value = p.de; $('ate').value = p.ate;
+  $('kFat').textContent = brl(p.faturamento); $('kFat2').textContent = p.de.split('-').reverse().join('/') + ' a ' + p.ate.split('-').reverse().join('/');
+  $('kCmv').textContent = brl(p.cmv);
+  $('kPct').innerHTML = `<span class="cmv ${corCmv(p.cmv_pct)}">${pct(p.cmv_pct)}</span>`;
+  $('kSem').textContent = brl(p.sem_custo); $('kSem2').textContent = p.produtos_sem_custo ? p.produtos_sem_custo + ' produto(s) sem ficha completa' : '';
+  $('tVend').innerHTML = p.vendidos.length ? p.vendidos.map(v => `<tr><td>${esc(v.nome)}</td><td class="n">${numBR(v.qtd)}</td><td class="n">${brl(v.total)}</td>
+    <td class="n">${v.cmv == null ? '<span class="sub">sem custo</span>' : brl(v.cmv)}</td><td class="n"><span class="cmv ${corCmv(v.cmv_pct)}">${pct(v.cmv_pct)}</span></td></tr>`).join('')
+    : '<tr><td colspan="5" class="vazio">Nenhuma venda no período.</td></tr>';
+}
+
+/* ---------- início ---------- */
+aba(LS('ficha_aba') || 'insumos');
+const per = localStorage.getItem('ficha_periodo');
+const pIni = per === null ? 'mes' : per;
+if (pIni) { marcarPer(pIni); const [a, z] = periodo(pIni); $('de').value = a; $('ate').value = z; }
+carregar();
+</script>
+</body>
+</html>
