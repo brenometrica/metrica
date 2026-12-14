@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pedidos · Kanban</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef1ef;color:#1d2420;height:100vh;display:flex;flex-direction:column}
+  header{background:#1f6b4f;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:1.1rem;margin:0;flex:1} header small{opacity:.9}
+  button{font:inherit;border:0;border-radius:8px;padding:7px 11px;cursor:pointer;background:#e4e8e5;color:#1d2420}
+  button:disabled{opacity:.5;cursor:wait}
+  .ok{background:#1f6b4f;color:#fff} .nao{background:#b3261e;color:#fff} .sec{background:#fff;color:#1f6b4f} .link{background:none;color:#1f6b4f;padding:4px 6px;text-decoration:underline}
+  #quadro{flex:1;display:grid;grid-template-columns:repeat(4,minmax(260px,1fr));gap:12px;padding:12px;overflow:auto}
+  .col{background:#e3e8e4;border-radius:10px;display:flex;flex-direction:column;min-height:0}
+  .col h2{font-size:.95rem;margin:0;padding:10px 12px;display:flex;justify-content:space-between}
+  .col .cards{flex:1;overflow:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:8px}
+  .col.alvo{outline:3px dashed #1f6b4f}
+  .card{background:#fff;border:1px solid #d5dcd7;border-radius:10px;padding:10px 12px;cursor:grab}
+  .card.novo{border:2px solid #b3261e} .card.atrasado{background:#fde7e5}
+  .topo{display:flex;justify-content:space-between;font-weight:600;gap:8px}
+  .sub{font-size:.82rem;color:#5b6660} ul{padding-left:18px;margin:6px 0}
+  .acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .fin{opacity:.75;cursor:default}
+  #cfg{padding:16px;max-width:560px;background:#fff;margin:16px;border-radius:10px}
+  #cfg input,#cfg select{width:100%;padding:8px;margin:4px 0 12px;border:1px solid #ccd;border-radius:6px}
+  dialog{border:0;border-radius:12px;padding:0;width:min(560px,94vw);max-height:86vh}
+  dialog .cab{background:#1f6b4f;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+  dialog .msgs{padding:12px;overflow:auto;max-height:70vh;background:#efeae2;display:flex;flex-direction:column;gap:6px}
+  .b{max-width:85%;padding:6px 9px;border-radius:8px;white-space:pre-wrap;font-size:.92rem;box-shadow:0 1px 0 #0001}
+  .b.ent{background:#fff;align-self:flex-start} .b.sai{background:#d9fdd3;align-self:flex-end}
+  .b .h{display:block;font-size:.72rem;color:#667;margin-top:2px;text-align:right}
+  @media (max-width:900px){#quadro{grid-template-columns:repeat(4,85vw)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Pedidos</h1><small id="info"></small>
+  <label style="font-size:.85rem"><input type="checkbox" id="autoPrint"> imprimir ao aceitar (e pedidos do garçom)</label>
+  <button class="sec" onclick="location.href='dashboard.html'">📊 Dashboard</button>
+  <button class="sec" onclick="mostrarCfg()">Configurar</button>
+</header>
+<section id="cfg" hidden>
+  <p>Cole o link <b>/exec</b> do Apps Script do Vendas e o <b>api_token</b> da aba Config. Ficam salvos só neste computador.</p>
+  <label>Link /exec<input id="url" placeholder="https://script.google.com/macros/s/.../exec"></label>
+  <label>api_token<input id="tk" type="password"></label>
+  <label>Setores da comanda (um por linha: <i>Setor: categoria, categoria</i>). Vazio = uma comanda só. Categoria que não estiver em nenhuma linha vai para o primeiro setor.
+    <textarea id="setores" rows="4" style="width:100%;padding:8px;margin:4px 0 4px;border:1px solid #ccd;border-radius:6px" placeholder="Chapa: Lanches tradicionais, Lanches quadrados (versão maior)&#10;Bebidas e açaí: Refrigerantes, Suco natural, Bebidas"></textarea></label>
+  <div class="sub" id="cats" style="margin-bottom:12px"></div>
+  <label>Largura da comanda<select id="larg"><option value="80">80 mm</option><option value="58">58 mm</option></select></label>
+  <button class="ok" onclick="salvar()">Salvar</button>
+</section>
+<main id="quadro">
+  <div class="col" data-col="ag"><h2>🔔 Novos <span id="n-ag"></span></h2><div class="cards"></div></div>
+  <div class="col" data-col="prod"><h2>👨‍🍳 Em produção <span id="n-prod"></span></h2><div class="cards"></div></div>
+  <div class="col" data-col="saida"><h2>🛵 Saiu / pronto <span id="n-saida"></span></h2><div class="cards"></div></div>
+  <div class="col" data-col="fim"><h2>✅ Concluídos hoje <span id="n-fim"></span></h2><div class="cards"></div></div>
+</main>
+<dialog id="dlg"><div class="cab"><b id="dlgTit"></b><button class="sec" onclick="dlg.close()">Fechar</button></div><div class="msgs" id="dlgMsgs"></div></dialog>
+<iframe id="imp" style="position:absolute;width:0;height:0;border:0" title="impressão"></iframe>
+
+<script>
+const ST = { AG: 'Aguardando aceite', PROD: 'Em produção', PRONTO: 'Pronto', SAIU: 'Saiu para entrega', ENT: 'Entregue', CANC: 'Cancelado' };
+const LS = k => localStorage.getItem(k) || '';
+let conhecidos = null, ultimo = { pedidos: [], concluidos: [] }, ocupado = false;
+autoPrint.checked = LS('painel_autoprint') !== 'nao';
+autoPrint.onchange = () => localStorage.setItem('painel_autoprint', autoPrint.checked ? 'sim' : 'nao');
+
+function mostrarCfg() {
+  url.value = LS('painel_url'); tk.value = LS('painel_tk'); larg.value = LS('painel_larg') || '80'; setores.value = LS('painel_setores'); cfg.hidden = false;
+  if (LS('painel_url') && LS('painel_tk')) api({ action: 'menu' }).then(r => { if (r.ok) cats.textContent = 'Categorias do cardápio: ' + [...new Set(r.cardapio.map(c => c.categoria))].join(', '); }).catch(() => {});
+}
+function salvar() { localStorage.setItem('painel_url', url.value.trim()); localStorage.setItem('painel_tk', tk.value.trim()); localStorage.setItem('painel_larg', larg.value); localStorage.setItem('painel_setores', setores.value.trim()); cfg.hidden = true; carregar(); }
+const normT = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+/** [{setor, itens}] na ordem das linhas; sem setores configurados = [{setor:'', itens:todos}] */
+function separarSetores(itens) {
+  const linhas = LS('painel_setores').split('\n').map(l => l.trim()).filter(l => l.includes(':'));
+  if (!linhas.length) return [{ setor: '', itens: itens || [] }];
+  const setores = linhas.map(l => { const i = l.indexOf(':'); return { setor: l.slice(0, i).trim(), cats: l.slice(i + 1).split(',').map(normT).filter(Boolean), itens: [] }; });
+  (itens || []).forEach(it => { const s = setores.find(x => x.cats.includes(normT(it.categoria))) || setores[0]; s.itens.push(it); });
+  return setores.filter(s => s.itens.length);
+}
+async function api(params) {
+  const q = new URLSearchParams(Object.assign({ token: LS('painel_tk') }, params));
+  const r = await fetch(LS('painel_url') + '?' + q.toString());
+  return r.json();
+}
+const brl = n => 'R$ ' + Number(n || 0).toFixed(2).replace('.', ',');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function bip() { try { const a = new AudioContext(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(); setTimeout(() => { o.stop(); a.close(); }, 500); } catch (e) {} }
+function minutos(p) { const [h, m] = String(p.hora || '0:0').split(':').map(Number); const d = new Date(); return (d.getHours() * 60 + d.getMinutes()) - (h * 60 + m); }
+const quem = p => p.tipo === 'mesa' ? 'Mesa ' + p.mesa : (p.cliente || p.telefone || 'Cliente');
+const coluna = p => p.status === ST.AG ? 'ag' : p.status === ST.PROD ? 'prod' : (p.status === ST.PRONTO || p.status === ST.SAIU) ? 'saida' : 'fim';
+const achar = id => ultimo.pedidos.find(p => String(p.pedido_id) === String(id));
+
+/* ---------- mudar etapa ---------- */
+function proximo(p) {   // "Concluir" da produção
+  if (p.tipo === 'entrega') return ST.SAIU;
+  if (p.tipo === 'mesa') return ST.ENT;     // levado à mesa
+  return ST.PRONTO;                          // retirada: avisa que está pronto
+}
+async function mudar(id, status, botao) {
+  let motivo = '';
+  if (status === ST.CANC) { motivo = prompt('Motivo (o cliente recebe esse texto):', 'acabou um item'); if (motivo === null) return; }
+  if (botao) botao.disabled = true;
+  ocupado = true;
+  try {
+    const p = achar(id);
+    const r = await api({ action: 'status', pedido_id: id, status, motivo });
+    if (!r.ok) { alert(r.erro || 'Não consegui mudar o status'); return; }
+    if (status === ST.PROD) marcarImpresso(id);
+    if (status === ST.PROD && p && autoPrint.checked) imprimir(p);
+  } catch (e) { alert('Sem conexão com o Apps Script'); }
+  finally { ocupado = false; carregar(); }
+}
+
+/* ---------- pedidos que chegam direto em produção (app do garçom: mesa e balcão) ---------- */
+/* Guarda no computador os pedidos que já estavam ou entraram em produção. Pedido novo em produção
+   que este painel não aceitou = veio do garçom (ou de outro painel): bipa e imprime a comanda. */
+function lerImpressos() { try { return JSON.parse(localStorage.getItem('painel_impressos')); } catch (e) { return null; } }
+function marcarImpresso(id) {
+  const l = lerImpressos() || [];
+  if (!l.includes(String(id))) { l.push(String(id)); localStorage.setItem('painel_impressos', JSON.stringify(l.slice(-300))); }
+}
+let filaImp = [], imprimindo = false;
+function imprimirNaFila(p) {
+  filaImp.push(p);
+  if (imprimindo) return;
+  imprimindo = true;
+  (function prox() {
+    const x = filaImp.shift();
+    if (!x) { imprimindo = false; return; }
+    imprimir(x); setTimeout(prox, 3000);   // um iframe só: espera a comanda anterior sair
+  })();
+}
+function diretoProducao(pedidos) {
+  const prod = pedidos.filter(p => p.status === ST.PROD).map(p => String(p.pedido_id));
+  const vistos = lerImpressos();
+  if (vistos === null) { localStorage.setItem('painel_impressos', JSON.stringify(prod)); return; }   // 1ª vez neste computador
+  const novos = pedidos.filter(p => p.status === ST.PROD && !vistos.includes(String(p.pedido_id)));
+  if (!novos.length) return;
+  bip();
+  novos.sort((a, b) => Number(a.pedido_id) - Number(b.pedido_id)).forEach(p => { marcarImpresso(p.pedido_id); if (autoPrint.checked) imprimirNaFila(p); });
+}
+
+/* ---------- comanda (impressora da cozinha) ---------- */
+function imprimir(p) {
+  const w = LS('painel_larg') || '80';
+  const grupos = separarSetores(p.itens);
+  const pagina = (g, n) => {
+    const linhas = g.itens.map(i => `<div class="it"><b>${i.qtd}x</b> ${esc(i.produto)}${i.obs ? `<div class="obs">» ${esc(i.obs)}</div>` : ''}</div>`).join('');
+    const outros = grupos.filter(x => x !== g).map(x => esc(x.setor) + ' (' + x.itens.reduce((s, i) => s + Number(i.qtd || 0), 0) + ')').join(', ');
+    return `<div class="pg">
+    <h1>PEDIDO #${esc(p.pedido_id)}</h1>
+    ${g.setor ? `<div class="c setor">${esc(g.setor.toUpperCase())}</div><div class="c">via ${n + 1} de ${grupos.length}</div>` : ''}
+    <div class="c g">${esc(p.tipo === 'mesa' ? 'MESA ' + p.mesa : p.tipo === 'entrega' ? 'ENTREGA' : p.origem === 'Balcão' ? 'BALCÃO' : 'RETIRADA')}</div>
+    <div class="c">${esc(p.data || '')} ${esc(p.hora || '')} · ${esc(quem(p))}${p.garcom ? ' · garçom ' + esc(p.garcom) : ''}</div><hr>
+    ${linhas}<hr>
+    ${p.observacao ? `<div class="g">OBS: ${esc(p.observacao)}</div><hr>` : ''}
+    ${outros ? `<div>Junto com: ${outros}</div>` : ''}
+    ${p.tipo === 'entrega' ? `<div>${esc(p.endereco || '')}${p.bairro ? ' — ' + esc(p.bairro) : ''}</div>` : ''}
+    <div>Total ${brl(p.total)} · ${esc(p.pagamento || '-')}${p.troco_para ? ' · troco p/ ' + brl(p.troco_para) : ''}</div></div>`;
+  };
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    @page{size:${w}mm auto;margin:2mm} body{font-family:Arial,Helvetica,sans-serif;width:${w - 4}mm;margin:0;font-size:13px;color:#000}
+    h1{font-size:22px;margin:0 0 2px;text-align:center} .c{text-align:center} .it{font-size:16px;margin:6px 0} .obs{font-size:14px;margin-left:12px}
+    .setor{font-size:20px;font-weight:bold;border:2px solid #000;margin:4px 0;padding:2px}
+    hr{border:0;border-top:1px dashed #000;margin:6px 0} .g{font-size:15px;font-weight:bold}
+    .pg{page-break-after:always;break-after:page} .pg:last-child{page-break-after:auto;break-after:auto}
+  </style></head><body>${grupos.map(pagina).join('')}</body></html>`;
+  const d = imp.contentDocument; d.open(); d.write(html); d.close();
+  setTimeout(() => { imp.contentWindow.focus(); imp.contentWindow.print(); }, 250);
+}
+
+/* ---------- conversa do pedido ---------- */
+async function verConversa(id) {
+  const p = achar(id) || ultimo.concluidos.find(x => String(x.pedido_id) === String(id)) || {};
+  dlgTit.textContent = 'Pedido #' + id + ' · ' + quem(p);
+  dlgMsgs.innerHTML = '<i>Carregando…</i>'; dlg.showModal();
+  try {
+    const r = await api({ action: 'conversa', pedido_id: id });
+    if (!r.ok) { dlgMsgs.textContent = r.erro || 'Erro'; return; }
+    dlgMsgs.innerHTML = r.mensagens.length ? r.mensagens.map(m => `<div class="b ${m.direcao === 'entrada' ? 'ent' : 'sai'}">${esc(m.texto)}<span class="h">${esc(m.autor)} · ${esc(m.hora)}</span></div>`).join('')
+      : '<i>Sem mensagens (pedido de mesa ou feito pelo painel).</i>';
+    dlgMsgs.scrollTop = dlgMsgs.scrollHeight;
+  } catch (e) { dlgMsgs.textContent = 'Sem conexão com o Apps Script'; }
+}
+
+/* ---------- cartões ---------- */
+function botoes(p) {
+  const b = (txt, st, cls) => `<button class="${cls || ''}" onclick="mudar('${p.pedido_id}','${st}',this)">${txt}</button>`;
+  let h = '';
+  if (p.status === ST.AG) h = b('Aceitar', ST.PROD, 'ok') + b('Recusar', ST.CANC, 'nao');
+  else if (p.status === ST.PROD) h = b(p.tipo === 'entrega' ? 'Concluir · saiu p/ entrega' : p.tipo === 'mesa' ? 'Concluir · levado à mesa' : 'Concluir · pronto p/ retirar', proximo(p), 'ok') +
+    `<button onclick="imprimir(achar('${p.pedido_id}'))">🖨️</button>` + b('Cancelar', ST.CANC);
+  else if (p.status === ST.PRONTO || p.status === ST.SAIU) h = b('Entregue', ST.ENT, 'ok');
+  if (p.telefone) h += `<button class="link" onclick="verConversa('${p.pedido_id}')">💬 conversa</button>`;
+  return h;
+}
+function cartao(p) {
+  const novo = p.status === ST.AG;
+  return `<div class="card ${novo ? 'novo' : ''} ${novo && minutos(p) >= 3 ? 'atrasado' : ''}" draggable="true" data-id="${p.pedido_id}">
+    <div class="topo"><span>#${esc(p.pedido_id)} · ${esc(quem(p))}</span><span>${esc(p.hora)}</span></div>
+    <div class="sub">${esc(p.origem === 'Balcão' ? 'balcão' : p.tipo)}${p.garcom ? ' · garçom ' + esc(p.garcom) : ''}${p.status === ST.SAIU ? ' · saiu' : p.status === ST.PRONTO ? ' · pronto' : ''}${p.etiqueta ? ' · ' + esc(p.etiqueta) : ''}</div>
+    <ul>${(p.itens || []).map(i => `<li>${i.qtd}x ${esc(i.produto)}${i.obs ? ' <i>(' + esc(i.obs) + ')</i>' : ''}</li>`).join('')}</ul>
+    ${p.tipo === 'entrega' ? `<div class="sub">📍 ${esc(p.endereco)}${p.bairro ? ' — ' + esc(p.bairro) : ''}</div>` : ''}
+    <div>💰 <b>${brl(p.total)}</b> · ${esc(p.pagamento || '-')}${p.troco_para ? ' · troco p/ ' + brl(p.troco_para) : ''}</div>
+    ${p.observacao ? `<div class="sub">📝 ${esc(p.observacao)}</div>` : ''}
+    <div class="acoes">${botoes(p)}</div></div>`;
+}
+function cartaoFim(c) {
+  return `<div class="card fin"><div class="topo"><span>#${esc(c.pedido_id)} · ${esc(c.tipo === 'mesa' ? 'Mesa ' + c.mesa : c.cliente || '')}</span><span>${esc(c.hora)}</span></div>
+    <div class="sub">${esc(c.status)}${c.motivo ? ' · ' + esc(c.motivo) : ''} · ${brl(c.total)}</div>
+    <div class="acoes"><button class="link" onclick="verConversa('${c.pedido_id}')">💬 conversa</button></div></div>`;
+}
+function desenhar() {
+  const g = { ag: [], prod: [], saida: [] };
+  ultimo.pedidos.forEach(p => { const k = coluna(p); if (g[k]) g[k].push(p); });
+  Object.keys(g).forEach(k => {
+    g[k].sort((a, b) => Number(a.pedido_id) - Number(b.pedido_id));
+    document.querySelector(`[data-col="${k}"] .cards`).innerHTML = g[k].map(cartao).join('');
+    document.getElementById('n-' + k).textContent = g[k].length || '';
+  });
+  document.querySelector('[data-col="fim"] .cards').innerHTML = ultimo.concluidos.map(cartaoFim).join('');
+  document.getElementById('n-fim').textContent = ultimo.concluidos.length || '';
+}
+
+/* arrastar: Novos → Em produção = aceitar; Em produção → Saiu/pronto = concluir; Saiu/pronto → Concluídos = entregue */
+document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('.card[data-id]'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
+document.querySelectorAll('.col').forEach(col => {
+  col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('alvo'); });
+  col.addEventListener('dragleave', () => col.classList.remove('alvo'));
+  col.addEventListener('drop', e => {
+    e.preventDefault(); col.classList.remove('alvo');
+    const p = achar(e.dataTransfer.getData('text/plain')); if (!p) return;
+    const de = coluna(p), para = col.dataset.col;
+    if (de === 'ag' && para === 'prod') mudar(p.pedido_id, ST.PROD);
+    else if (de === 'prod' && para === 'saida') mudar(p.pedido_id, proximo(p));
+    else if (de === 'prod' && para === 'fim') mudar(p.pedido_id, p.tipo === 'mesa' ? ST.ENT : proximo(p));
+    else if (de === 'saida' && para === 'fim') mudar(p.pedido_id, ST.ENT);
+  });
+});
+
+async function carregar() {
+  if (!LS('painel_url') || !LS('painel_tk')) { mostrarCfg(); return; }
+  if (ocupado || document.querySelector('.card:active')) return;
+  let r;
+  try { r = await api({ action: 'pedidos' }); } catch (e) { info.textContent = '⚠️ Sem conexão com o Apps Script'; return; }
+  if (!r.ok) { info.textContent = '⚠️ ' + (r.erro || 'Erro'); return; }
+  ultimo = r;
+  info.textContent = 'Hoje: ' + r.hoje.pedidos + ' pedido(s), ' + brl(r.hoje.total) + ' · ' + new Date().toLocaleTimeString('pt-BR').slice(0, 5);
+  const novos = r.pedidos.filter(p => p.status === ST.AG).map(p => String(p.pedido_id));
+  if (conhecidos && novos.some(id => !conhecidos.includes(id))) bip();
+  conhecidos = novos;
+  diretoProducao(r.pedidos);
+  desenhar();
+}
+carregar(); setInterval(carregar, 10000);
+</script>
+<script src="painel-caixa.js"></script>
+</body>
+</html>

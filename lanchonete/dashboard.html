@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vendas · Dashboard</title>
+<style>
+  *{box-sizing:border-box}
+  :root{--verde:#1f6b4f;--fundo:#eef1ef;--card:#fff;--txt:#1d2420;--txt2:#5b6660;--grade:#e3e8e4;--s1:#257de0;--s2:#f47230}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fundo);color:var(--txt)}
+  header{background:var(--verde);color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:1.1rem;margin:0;flex:1} header small{opacity:.9}
+  header a{color:#fff}
+  button,select,input{font:inherit}
+  button{border:0;border-radius:8px;padding:7px 11px;cursor:pointer;background:#e4e8e5;color:var(--txt)}
+  button.on{background:var(--verde);color:#fff}
+  #filtro{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:12px 16px 0}
+  #filtro input{padding:6px;border:1px solid #ccd;border-radius:6px}
+  main{padding:12px 16px 24px;display:grid;gap:12px;grid-template-columns:repeat(12,1fr)}
+  .box{background:var(--card);border-radius:10px;padding:12px 14px;border:1px solid #d5dcd7;min-width:0}
+  .box h2{font-size:.95rem;margin:0 0 10px}
+  .k{grid-column:span 3} .meio{grid-column:span 6} .todo{grid-column:span 12}
+  @media (max-width:900px){.k{grid-column:span 6}.meio{grid-column:span 12}}
+  .rot{font-size:.8rem;color:var(--txt2)} .val{font-size:1.6rem;font-weight:700;margin:2px 0}
+  .var{font-size:.8rem;color:var(--txt2)}
+  .hb{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:6px 10px;align-items:center;font-size:.88rem}
+  .hb .bar{height:14px;background:var(--grade);border-radius:4px;overflow:hidden}
+  .hb .bar i{display:block;height:100%;background:var(--s1);border-radius:0 4px 4px 0}
+  .hb .n{text-align:right;white-space:nowrap}
+  .pilha{display:flex;height:22px;gap:2px;margin:6px 0 10px}
+  .pilha i{display:block;height:100%} .pilha i:first-child{border-radius:4px 0 0 4px} .pilha i:last-child{border-radius:0 4px 4px 0}
+  .leg{display:flex;gap:14px;flex-wrap:wrap;font-size:.85rem} .leg b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+  .col{display:flex;align-items:flex-end;gap:3px;height:180px;border-bottom:1px solid #c9d1cb;padding-top:8px}
+  .col div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;position:relative}
+  .col div i{display:block;background:var(--s1);border-radius:4px 4px 0 0;min-height:1px}
+  .col div:hover i{opacity:.8}
+  .eixo{display:flex;gap:3px;font-size:.7rem;color:var(--txt2)} .eixo span{flex:1;text-align:center;overflow:hidden}
+  table{width:100%;border-collapse:collapse;font-size:.88rem}
+  th,td{padding:5px 6px;border-bottom:1px solid var(--grade);text-align:left} th{font-size:.8rem;color:var(--txt2);font-weight:600}
+  td.n,th.n{text-align:right;white-space:nowrap}
+  .mini{height:8px;background:var(--grade);border-radius:3px;min-width:60px} .mini i{display:block;height:100%;background:var(--s1);border-radius:3px}
+  #dica{position:fixed;pointer-events:none;background:#1d2420;color:#fff;padding:5px 8px;border-radius:6px;font-size:.8rem;display:none;z-index:9;white-space:nowrap}
+  .vazio{color:var(--txt2);font-style:italic}
+  #aviso{padding:8px 16px;color:#b3261e}
+</style>
+</head>
+<body>
+<header>
+  <h1>📊 Dashboard de vendas</h1><small id="info"></small>
+  <a href="painel-kanban.html">← Pedidos</a>
+</header>
+<div id="filtro">
+  <button data-p="hoje">Hoje</button><button data-p="ontem">Ontem</button><button data-p="7">7 dias</button>
+  <button data-p="30">30 dias</button><button data-p="mes">Este mês</button><button data-p="mesant">Mês passado</button>
+  <span style="margin-left:8px">De <input type="date" id="de"> até <input type="date" id="ate"></span>
+  <button id="aplicar">Aplicar</button>
+</div>
+<div id="aviso"></div>
+<main id="dash">
+  <div class="box k"><div class="rot">Vendas</div><div class="val" id="kFat">–</div><div class="var" id="vFat"></div></div>
+  <div class="box k"><div class="rot">Pedidos</div><div class="val" id="kPed">–</div><div class="var" id="vPed"></div></div>
+  <div class="box k"><div class="rot">Ticket médio</div><div class="val" id="kTic">–</div><div class="var" id="vTic"></div></div>
+  <div class="box k"><div class="rot">Cancelados</div><div class="val" id="kCan">–</div><div class="var" id="vCan"></div></div>
+
+  <div class="box meio"><h2>Presencial × Delivery</h2><div id="canais"></div></div>
+  <div class="box meio"><h2>Por forma de pagamento</h2><div id="pags"></div></div>
+
+  <div class="box todo"><h2>Vendas por horário</h2><div id="horas"></div></div>
+  <div class="box todo" id="boxDias"><h2>Vendas por dia</h2><div id="dias"></div></div>
+
+  <div class="box todo"><h2>Ranking de produtos
+    <span style="float:right;font-weight:400;font-size:.85rem">ordenar por <button id="ordQtd" class="on">quantidade</button> <button id="ordVal">valor</button></span></h2>
+    <div id="ranking"></div></div>
+</main>
+<div id="dica"></div>
+
+<script>
+const LS = k => localStorage.getItem(k) || '';
+const brl = n => 'R$ ' + Number(n || 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const br = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '';
+let dados = null, ordem = 'qtd';
+
+function periodo(p) {
+  const h = new Date(), d = n => { const x = new Date(h); x.setDate(x.getDate() - n); return x; };
+  if (p === 'ontem') return [iso(d(1)), iso(d(1))];
+  if (p === '7') return [iso(d(6)), iso(h)];
+  if (p === '30') return [iso(d(29)), iso(h)];
+  if (p === 'mes') return [iso(new Date(h.getFullYear(), h.getMonth(), 1)), iso(h)];
+  if (p === 'mesant') return [iso(new Date(h.getFullYear(), h.getMonth() - 1, 1)), iso(new Date(h.getFullYear(), h.getMonth(), 0))];
+  return [iso(h), iso(h)];
+}
+document.querySelectorAll('#filtro [data-p]').forEach(b => b.onclick = () => {
+  [de.value, ate.value] = periodo(b.dataset.p); marcar(b.dataset.p); carregar();
+});
+aplicar.onclick = () => { marcar(''); carregar(); };
+function marcar(p) { localStorage.setItem('dash_periodo', p); document.querySelectorAll('#filtro [data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === p)); }
+ordQtd.onclick = () => { ordem = 'qtd'; ordQtd.classList.add('on'); ordVal.classList.remove('on'); desenharRanking(); };
+ordVal.onclick = () => { ordem = 'total'; ordVal.classList.add('on'); ordQtd.classList.remove('on'); desenharRanking(); };
+
+/* dica ao passar o mouse: qualquer elemento com data-dica */
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest && e.target.closest('[data-dica]');
+  if (!t) { dica.style.display = 'none'; return; }
+  dica.textContent = t.dataset.dica; dica.style.display = 'block';
+  dica.style.left = Math.min(e.clientX + 12, innerWidth - dica.offsetWidth - 8) + 'px'; dica.style.top = (e.clientY + 14) + 'px';
+});
+
+async function api(params) {
+  const q = new URLSearchParams(Object.assign({ token: LS('painel_tk') }, params));
+  const r = await fetch(LS('painel_url') + '?' + q.toString());
+  return r.json();
+}
+function variacao(atual, ant, moeda) {
+  if (!ant) return atual ? 'sem vendas no período anterior' : '';
+  const pc = Math.round((atual - ant) / ant * 100);
+  return (pc > 0 ? '▲ +' : pc < 0 ? '▼ ' : '= ') + pc + '% vs. período anterior (' + (moeda ? brl(ant) : ant) + ')';
+}
+function barras(lista, rotulo, cor) {
+  const max = Math.max(...lista.map(x => x.total), 0) || 1, tot = lista.reduce((s, x) => s + x.total, 0) || 1;
+  return '<div class="hb">' + lista.map(x => `<span>${esc(rotulo(x))}</span>
+    <div class="bar" data-dica="${esc(rotulo(x))}: ${brl(x.total)} · ${x.pedidos} pedido(s)"><i style="width:${x.total / max * 100}%;${cor ? 'background:' + cor(x) : ''}"></i></div>
+    <span class="n">${brl(x.total)} · ${Math.round(x.total / tot * 100)}%</span>`).join('') + '</div>';
+}
+function colunas(lista, rotulo, dicaTxt) {
+  const max = Math.max(...lista.map(x => x.total), 0) || 1;
+  return `<div class="col">${lista.map(x => `<div data-dica="${esc(dicaTxt(x))}"><i style="height:${x.total / max * 100}%"></i></div>`).join('')}</div>
+    <div class="eixo">${lista.map(x => `<span>${esc(rotulo(x))}</span>`).join('')}</div>`;
+}
+
+function desenhar(d) {
+  const r = d.resumo, a = d.anterior || {};
+  kFat.textContent = brl(r.faturamento); vFat.textContent = variacao(r.faturamento, a.faturamento, true);
+  kPed.textContent = r.pedidos; vPed.textContent = variacao(r.pedidos, a.pedidos, false);
+  kTic.textContent = brl(r.ticket); vTic.textContent = variacao(r.ticket, a.ticket, true);
+  kCan.textContent = r.cancelados; vCan.textContent = r.cancelados ? brl(r.cancelados_valor) + ' não vendidos' : 'nenhum';
+
+  const P = d.canais.presencial, D = d.canais.delivery, T = (P.total + D.total) || 1;
+  canais.innerHTML = r.pedidos ? `
+    <div class="pilha">${P.total ? `<i style="flex:${P.total};background:var(--s1)" data-dica="Presencial: ${brl(P.total)}"></i>` : ''}${D.total ? `<i style="flex:${D.total};background:var(--s2)" data-dica="Delivery: ${brl(D.total)}"></i>` : ''}</div>
+    <div class="leg"><span><b style="background:var(--s1)"></b>Presencial: <strong>${brl(P.total)}</strong> (${Math.round(P.total / T * 100)}%) · ${P.pedidos} pedido(s)</span>
+      <span><b style="background:var(--s2)"></b>Delivery: <strong>${brl(D.total)}</strong> (${Math.round(D.total / T * 100)}%) · ${D.pedidos} pedido(s)</span></div>
+    <div style="margin-top:12px">${barras(d.tipos, x => x.tipo, x => x.grupo === 'delivery' ? 'var(--s2)' : 'var(--s1)')}</div>
+    ${r.taxa_entrega ? `<div class="rot" style="margin-top:8px">Inclui ${brl(r.taxa_entrega)} de taxa de entrega.</div>` : ''}`
+    : '<span class="vazio">Sem vendas no período.</span>';
+
+  pags.innerHTML = d.pagamentos.length ? barras(d.pagamentos, x => x.forma) +
+    (d.pagamentos.some(x => x.forma === 'A definir') ? '<div class="rot" style="margin-top:8px">"A definir" = mesa ainda não fechada.</div>' : '')
+    : '<span class="vazio">Sem vendas no período.</span>';
+
+  if (d.por_hora.length) {
+    const h0 = Math.min(...d.por_hora.map(x => x.hora)), h1 = Math.max(...d.por_hora.map(x => x.hora));
+    const lista = []; for (let h = h0; h <= h1; h++) lista.push(d.por_hora.find(x => x.hora === h) || { hora: h, total: 0, pedidos: 0 });
+    const pico = d.por_hora.reduce((m, x) => x.total > m.total ? x : m);
+    horas.innerHTML = colunas(lista, x => x.hora + 'h', x => `${x.hora}h–${x.hora + 1}h: ${brl(x.total)} · ${x.pedidos} pedido(s)`) +
+      `<div class="rot" style="margin-top:6px">Pico: ${pico.hora}h–${pico.hora + 1}h, ${brl(pico.total)} em ${pico.pedidos} pedido(s). Passe o mouse nas barras para ver cada hora.</div>`;
+  } else horas.innerHTML = '<span class="vazio">Sem vendas no período.</span>';
+
+  boxDias.hidden = d.de === d.ate;
+  if (d.de !== d.ate) {
+    const lista = []; const fim = new Date(d.ate + 'T12:00:00');
+    for (let x = new Date(d.de + 'T12:00:00'); x <= fim; x.setDate(x.getDate() + 1)) { const k = iso(x); lista.push(d.por_dia.find(y => y.data === k) || { data: k, total: 0, pedidos: 0 }); }
+    const pula = Math.ceil(lista.length / 31);
+    dias.innerHTML = colunas(lista, (x) => lista.indexOf(x) % pula ? '' : br(x.data), x => `${br(x.data)}: ${brl(x.total)} · ${x.pedidos} pedido(s)`);
+  }
+  desenharRanking();
+}
+function desenharRanking() {
+  if (!dados) return;
+  const l = dados.ranking.slice().sort((a, b) => b[ordem] - a[ordem] || b.qtd - a.qtd);
+  if (!l.length) { ranking.innerHTML = '<span class="vazio">Sem vendas no período.</span>'; return; }
+  const max = l[0][ordem] || 1;
+  ranking.innerHTML = `<table><tr><th>#</th><th>Produto</th><th>Categoria</th><th class="n">Qtd</th><th class="n">Valor</th><th style="width:25%"></th></tr>
+    ${l.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.produto)}</td><td>${esc(p.categoria)}</td><td class="n">${p.qtd}</td><td class="n">${brl(p.total)}</td>
+      <td><div class="mini"><i style="width:${p[ordem] / max * 100}%"></i></div></td></tr>`).join('')}</table>`;
+}
+
+async function carregar() {
+  aviso.textContent = '';
+  if (!LS('painel_url') || !LS('painel_tk')) { aviso.innerHTML = 'Configure o link /exec e o api_token no <a href="painel-kanban.html">painel de pedidos</a> primeiro.'; return; }
+  info.textContent = 'Carregando…';
+  let r;
+  try { r = await api({ action: 'dashboard', de: de.value, ate: ate.value }); }
+  catch (e) { info.textContent = ''; aviso.textContent = '⚠️ Sem conexão com o Apps Script'; return; }
+  if (!r.ok) { info.textContent = ''; aviso.textContent = '⚠️ ' + (/desconhecida/.test(r.erro || '') ? 'O Apps Script ainda não tem o Dashboard.gs publicado.' : (r.erro || 'Erro')); return; }
+  dados = r; de.value = r.de; ate.value = r.ate;
+  info.textContent = (r.de === r.ate ? br(r.de) : br(r.de) + ' a ' + br(r.ate)) + ' · atualizado ' + String(r.agora || '').slice(11, 16);
+  desenhar(r);
+}
+const pIni = LS('dash_periodo') || 'hoje';
+if (pIni) { [de.value, ate.value] = periodo(pIni); } else { [de.value, ate.value] = periodo('hoje'); }
+marcar(pIni); carregar();
+setInterval(() => { if (['hoje', '7', '30', 'mes'].includes(LS('dash_periodo'))) { [de.value, ate.value] = periodo(LS('dash_periodo')); carregar(); } }, 60000);
+</script>
+</body>
+</html>
