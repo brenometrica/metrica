@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanchonete · Lista de compras</title>
+<style>
+  *{box-sizing:border-box}
+  :root{--verde:#1f6b4f;--fundo:#eef1ef;--card:#fff;--txt:#1d2420;--txt2:#5b6660;--grade:#e3e8e4;--verm:#b3261e;--amar:#9a6700}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fundo);color:var(--txt)}
+  header{background:var(--verde);color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  header h1{font-size:1.1rem;margin:0;flex:1} header small{opacity:.9}
+  header button{background:rgba(255,255,255,.15);color:#fff}
+  main{max-width:760px;margin:0 auto;padding:12px 14px 40px}
+  button,select,input{font:inherit}
+  button{border:0;border-radius:8px;padding:8px 12px;cursor:pointer;background:#e4e8e5;color:var(--txt)}
+  button:disabled{opacity:.5;cursor:wait}
+  .ok{background:var(--verde);color:#fff} .lnk{background:none;color:var(--verde);padding:2px 4px;text-decoration:underline}
+  input{padding:8px 9px;border:1px solid #c9d1cc;border-radius:7px;width:100%;background:#fff}
+  label{display:block;font-size:.82rem;color:var(--txt2);margin-bottom:8px} label input,label select{margin-top:3px}
+  h2{font-size:1rem;margin:18px 0 8px;display:flex;gap:8px;align-items:center}
+  .card{background:var(--card);border:1px solid #d5dcd7;border-radius:10px;padding:12px}
+  .grade{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+  .g3{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #msg{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:#e6f2ec;border:1px solid #b6d8c6;white-space:pre-wrap;font-size:.92rem}
+  #msg.erro{background:#fde7e5;border-color:#f1b3ad} #msg.alerta{background:#fff4e0;border-color:#f0c36d}
+  .item{background:#fff;border:1px solid #d5dcd7;border-radius:10px;padding:10px 12px;margin-bottom:8px}
+  .item .topo{display:flex;gap:8px;align-items:baseline}
+  .item .nome{font-weight:600;flex:1}
+  .sub{font-size:.82rem;color:var(--txt2)}
+  .tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:.78rem;background:#e4e8e5}
+  .tag.r{background:#fde0dd;color:var(--verm)} .tag.v{background:#d7efe3;color:#145238}
+  .compra{margin-top:10px;padding-top:10px;border-top:1px dashed #d5dcd7}
+  .vazio{color:var(--txt2);font-size:.9rem;padding:6px 2px}
+  @media (max-width:560px){.grade,.g3{grid-template-columns:1fr 1fr}.g3 label:last-child{grid-column:1/3}}
+</style>
+</head>
+<body>
+<header><h1>🛒 Lista de compras</h1><small id="quem"></small><button id="sair" hidden data-a="sair">Sair</button></header>
+<main id="main"><p class="sub">Abrindo…</p></main>
+<datalist id="dl-prod"></datalist><datalist id="dl-forn"></datalist>
+<script>
+/* Lista de compras da lanchonete. Conversa com o Compras da lanchonete (Apps Script /exec) pelo doPost do Api.gs.
+   Guarda no aparelho (chaves próprias, para não misturar com o app de Compras da Fazenda no mesmo endereço):
+   lanch_compras_api (link /exec), lanch_compras_k (chave pessoal), lanch_compras_email. */
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const K_API="lanch_compras_api",K_K="lanch_compras_k",K_EMAIL="lanch_compras_email";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const okUrl=u=>/^https:\/\/script\.google\.com\/.+\/exec$/.test(u||"");
+const brl=v=>v==null?"—":"R$ "+Number(v).toFixed(2).replace(".",",");
+const qtdTxt=v=>v==null?"":String(Math.round(v*1000)/1000).replace(".",",");
+const dataBr=s=>s?s.split("-").reverse().slice(0,2).join("/"):"";
+const num=s=>{s=String(s==null?"":s).trim().replace(/^R\$\s*/,"");if(!s)return null;if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");const n=Number(s);return isNaN(n)?null:n};
+const E={login:"email",email:LS.get(K_EMAIL)||"",msg:"",tipo:"",d:null,abrir:null,cadastrar:null};
+
+function api(req){
+  return fetch(LS.get(K_API),{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(req),redirect:"follow"})
+    .then(r=>{if(!r.ok)throw new Error("O Compras não respondeu ("+r.status+").");return r.json()});
+}
+async function chamar(fn,...args){
+  const r=await api({api:"chamar",fn,args:[LS.get(K_K)].concat(args)});
+  if(!r.ok&&r.auth){LS.del(K_K);E.d=null;aviso(r.msg,"erro");throw new Error(r.msg)}
+  if(!r.ok)throw new Error(r.msg||"Erro no Compras.");
+  return r.d;
+}
+function aviso(msg,tipo){E.msg=msg||"";E.tipo=tipo||"";tela()}
+
+/* link de convite: ?api=<exec>&k=<chave> */
+(function(){
+  const q=new URLSearchParams(location.search),u=q.get("api"),k=q.get("k");
+  if(u&&okUrl(u)){if(LS.get(K_API)!==u)LS.del(K_K);LS.set(K_API,u)}
+  if(k&&LS.get(K_API))LS.set(K_K,k);
+  if(location.search){try{history.replaceState(null,"",location.pathname)}catch(e){}}
+})();
+
+async function carregar(){
+  try{E.d=await chamar("WA_listaDados")}catch(er){if(LS.get(K_K))aviso(er.message,"erro");return}
+  $("#dl-prod").innerHTML=E.d.produtos.map(p=>`<option value="${esc(p.nome)}">${esc(p.unid)}${p.ultimoPreco?" · último "+esc(brl(p.ultimoPreco)):""}</option>`).join("");
+  $("#dl-forn").innerHTML=E.d.fornecedores.map(f=>`<option value="${esc(f)}">`).join("");
+  tela();
+}
+const prodPorNome=n=>{n=String(n||"").trim().toLowerCase();return E.d.produtos.find(p=>p.nome.toLowerCase()===n)};
+const prodPorCod=c=>E.d.produtos.find(p=>p.cod===c);
+
+function telaLogin(m){
+  if(!LS.get(K_API)){
+    m.innerHTML=`<h2>Conectar ao Compras</h2><div class="card"><label>Link do Compras da lanchonete (termina em /exec)<input id="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></label><button class="ok" data-a="conectar">Conectar</button></div>`;
+    return;
+  }
+  m.innerHTML=`<h2>Entrar</h2><div class="sub">Você recebe um código por e-mail, sem senha.</div>
+  ${E.msg?`<div id="msg" class="${E.tipo}">${esc(E.msg)}</div>`:""}
+  <div class="card" style="margin-top:10px">${E.login==="email"
+    ?`<label>Seu e-mail<input type="email" id="email" autocomplete="email" value="${esc(E.email)}"></label><button class="ok" data-a="pedir">Enviar código</button>`
+    :`<div class="sub">Mandamos um código de 6 dígitos para <b>${esc(E.email)}</b>. Vale por 10 minutos.</div>
+      <label style="margin-top:8px">Código<input id="cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+      <div class="row"><button class="ok" data-a="entrar">Entrar</button><button class="lnk" data-a="pedir">Mandar outro</button><button class="lnk" data-a="outro">Outro e-mail</button></div>`}
+  </div>`;
+}
+
+function itemAberto(x){
+  const p=prodPorCod(x.cod)||{},aberto=E.abrir===x.id;
+  return `<div class="item"><div class="topo"><span class="nome">${esc(x.item)}</span><span>${x.qtd!=null?esc(qtdTxt(x.qtd))+" "+esc(x.unid):""}</span></div>
+    <div class="sub">${x.obs?esc(x.obs)+" · ":""}${p.ultimoPreco?"último "+esc(brl(p.ultimoPreco))+"/"+esc(p.unid)+(p.fornecedor?" ("+esc(p.fornecedor)+", "+esc(dataBr(p.ultimaCompra))+")":""):"nunca comprado"}</div>
+    ${aberto?formCompra(x.id,x.cod,x.qtd):`<div class="row" style="margin-top:8px"><button class="ok" data-a="abrir" data-id="${esc(x.id)}">Comprei</button><button data-a="tirar" data-id="${esc(x.id)}">Tirar da lista</button></div>`}
+  </div>`;
+}
+function formCompra(id,cod,qtd){
+  const p=prodPorCod(cod)||{};
+  return `<div class="compra" data-id="${esc(id)}" data-cod="${esc(cod)}">
+    <div class="g3"><label>Qtd comprada (${esc(p.unid||"und")})<input id="c-qtd" inputmode="decimal" value="${qtd!=null?esc(qtdTxt(qtd)):""}"></label>
+    <label>Valor pago (total)<input id="c-valor" inputmode="decimal" placeholder="0,00"></label>
+    <label>Onde comprou<input id="c-forn" list="dl-forn" placeholder="Compra avulsa"></label></div>
+    <div class="sub" id="c-unit">&nbsp;</div>
+    <div class="row" style="margin-top:6px"><button class="ok" data-a="comprar">Salvar compra</button><button class="lnk" data-a="fechar">Cancelar</button></div></div>`;
+}
+function calcUnit(){
+  const box=document.querySelector(".compra");if(!box)return;
+  const p=prodPorCod(box.dataset.cod)||{},q=num($("#c-qtd").value),v=num($("#c-valor").value),el=$("#c-unit");
+  if(!(q>0)||!(v>0)){el.innerHTML="&nbsp;";return}
+  const u=v/q;let t=`Preço: <b>${brl(u)}</b> por ${esc(p.unid||"und")}`;
+  if(p.ultimoPreco){const d=(u/p.ultimoPreco-1)*100;t+=` · último ${brl(p.ultimoPreco)} <span class="tag ${d>10?"r":d<0?"v":""}">${d>=0?"+":""}${Math.round(d)}%</span>`}
+  el.innerHTML=t;
+}
+
+function tela(){
+  const m=$("#main");
+  $("#sair").hidden=!LS.get(K_K);
+  $("#quem").textContent=E.d?E.d.usuario:"";
+  if(!LS.get(K_API)||!LS.get(K_K))return telaLogin(m);
+  if(!E.d){m.innerHTML=`<p class="sub">Carregando…</p>`;return}
+  const d=E.d,cad=E.cadastrar;
+  m.innerHTML=`${E.msg?`<div id="msg" class="${E.tipo}">${esc(E.msg)}</div>`:""}
+  <h2>Anotar</h2>
+  <div class="card">
+    <div class="grade"><label>Produto<input id="a-prod" list="dl-prod" autocomplete="off" placeholder="Comece a digitar"></label>
+    <label>Qtd (opcional)<input id="a-qtd" inputmode="decimal"></label></div>
+    <label>Observação<input id="a-obs" placeholder="ex.: acabando, marca X"></label>
+    <div id="a-unid" class="sub" style="margin:-4px 0 8px">&nbsp;</div>
+    <div class="row"><button class="ok" data-a="anotar">Anotar na lista</button><button data-a="jacomprei">Já comprei</button></div>
+    ${cad?`<div class="compra"><b>Cadastrar produto</b>
+      <div class="grade" style="margin-top:8px"><label>Nome<input id="p-nome" value="${esc(cad)}"></label>
+      <label>Unidade<select id="p-unid">${d.listas.unid.map(u=>`<option>${esc(u)}</option>`).join("")}</select></label></div>
+      <div class="grade"><label>Categoria<input id="p-categ" list="dl-categ">${d.listas.categ.length?`<datalist id="dl-categ">${d.listas.categ.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>`:""}</label>
+      <label>Departamento<input id="p-depto" list="dl-depto">${d.listas.depto.length?`<datalist id="dl-depto">${d.listas.depto.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>`:""}</label></div>
+      <div class="row"><button class="ok" data-a="cadastrar">Cadastrar</button><button class="lnk" data-a="naocad">Cancelar</button></div></div>`:""}
+    ${E.abrir==="novo"?formCompra("",E.novoCod,num(E.novoQtd)):""}
+  </div>
+  <h2>Para comprar <span class="tag">${d.aberta.length}</span></h2>
+  ${d.aberta.length?d.aberta.map(itemAberto).join(""):`<div class="vazio">Nada anotado.</div>`}
+  <h2>Compradas nos últimos 30 dias</h2>
+  ${d.compradas.length?d.compradas.map(x=>`<div class="item"><div class="topo"><span class="nome">${esc(x.item)}</span><span>${esc(brl(x.valor))}</span></div>
+    <div class="sub">${esc(dataBr(x.comprado))} · ${esc(qtdTxt(x.qtdc))} ${esc(x.unid)} a ${esc(brl(x.preco))} · ${esc(x.forn)} <button class="lnk" data-a="desfazer" data-id="${esc(x.id)}">desfazer</button></div></div>`).join(""):`<div class="vazio">Nenhuma compra marcada.</div>`}`;
+  const ap=$("#a-prod");if(ap)ap.addEventListener("input",()=>{const p=prodPorNome(ap.value);$("#a-unid").innerHTML=p?`Unidade: <b>${esc(p.unid)}</b>${p.ultimoPreco?" · último "+esc(brl(p.ultimoPreco))+(p.media?" · média 90 dias "+esc(brl(p.media)):""):""}`:"&nbsp;"});
+  if(E.abrir){const q=$("#c-valor");if(q)setTimeout(()=>q.focus(),30)}
+}
+
+document.addEventListener("input",e=>{if(e.target.id==="c-qtd"||e.target.id==="c-valor")calcUnit()});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;
+  const espera=async(fn)=>{const t=b.textContent;b.disabled=true;b.textContent="…";try{await fn()}catch(er){if(LS.get(K_K))aviso(er.message||String(er),"erro")}finally{if(b.isConnected){b.disabled=false;b.textContent=t}}};
+  if(a==="conectar"){const u=($("#url")||{}).value.trim();if(!okUrl(u)){aviso("O link precisa terminar em /exec.","erro");return}LS.set(K_API,u);LS.del(K_K);return tela()}
+  if(a==="sair"){LS.del(K_K);E.d=null;E.msg="";return tela()}
+  if(a==="outro"){E.login="email";E.msg="";return tela()}
+  if(a==="pedir"){
+    const el=$("#email"),email=((el&&el.value)||E.email||"").trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return aviso("Informe um e-mail válido.","erro");
+    return espera(async()=>{const r=await api({api:"pedirCodigo",email});if(!r.ok)return aviso(r.msg,"erro");E.email=email;LS.set(K_EMAIL,email);E.login="codigo";aviso(r.d.msg)});
+  }
+  if(a==="entrar"){
+    const cod=(($("#cod")||{}).value||"").replace(/\D/g,"");
+    if(cod.length!==6)return aviso("O código tem 6 dígitos.","erro");
+    return espera(async()=>{const r=await api({api:"entrar",email:E.email,codigo:cod});if(!r.ok)return aviso(r.msg,"erro");LS.set(K_K,r.d.k);E.msg="";tela();carregar()});
+  }
+  if(a==="anotar"||a==="jacomprei"){
+    const nome=$("#a-prod").value.trim(),p=prodPorNome(nome);
+    if(!nome)return aviso("Escolha um produto.","erro");
+    if(!p){E.cadastrar=E.d.admin?nome:null;return aviso(`"${nome}" não está cadastrado.`+(E.d.admin?" Cadastre abaixo.":" Peça ao administrador para cadastrar."),"erro")}
+    if(a==="jacomprei"){E.abrir="novo";E.novoCod=p.cod;E.novoQtd=$("#a-qtd").value;E.msg="";return tela()}
+    return espera(async()=>{await chamar("WA_listaAnotar",p.cod,$("#a-qtd").value,$("#a-obs").value);E.msg="";E.cadastrar=null;await carregar()});
+  }
+  if(a==="cadastrar")return espera(async()=>{
+    const r=await chamar("WA_listaProduto",$("#p-nome").value,$("#p-unid").value,$("#p-categ").value,$("#p-depto").value);
+    if(!r.ok)return aviso(r.msg,"erro");
+    E.cadastrar=null;E.msg=`Cadastrado: ${r.nome} (COD ${r.cod}). Já pode anotar.`;E.tipo="";await carregar();
+  });
+  if(a==="naocad"){E.cadastrar=null;E.msg="";return tela()}
+  if(a==="abrir"){E.abrir=id;E.msg="";return tela()}
+  if(a==="fechar"){E.abrir=null;return tela()}
+  if(a==="tirar")return espera(async()=>{await chamar("WA_listaTirar",id);E.msg="";await carregar()});
+  if(a==="desfazer"){if(!confirm("Desfazer esta compra? O item volta para a lista e o preço sai do histórico."))return;return espera(async()=>{await chamar("WA_listaDesfazer",id);E.msg="Compra desfeita.";E.tipo="";await carregar()})}
+  if(a==="comprar"){
+    const box=b.closest(".compra");
+    return espera(async()=>{
+      const r=await chamar("WA_listaComprar",box.dataset.id,box.dataset.cod,$("#c-qtd").value,$("#c-valor").value,$("#c-forn").value);
+      E.abrir=null;E.msg=`Compra salva: ${brl(r.preco)} por unidade. Esse é o último preço pago que vai para a ficha técnica.`+(r.aviso?"\n⚠️ "+r.aviso:"");E.tipo=r.aviso?"alerta":"";
+      await carregar();
+    });
+  }
+});
+document.addEventListener("keydown",e=>{if(e.key!=="Enter")return;const alvo={email:"pedir",cod:"entrar",url:"conectar","a-prod":"anotar","a-qtd":"anotar","a-obs":"anotar","c-valor":"comprar","c-forn":"comprar"}[e.target.id];if(alvo){e.preventDefault();const b=document.querySelector(`[data-a="${alvo}"]`);if(b)b.click()}});
+
+tela();
+if(LS.get(K_API)&&LS.get(K_K))carregar();
+</script>
+</body>
+</html>
